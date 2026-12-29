@@ -94,11 +94,12 @@ function setOpen(on) {
 }
 toggle.onclick = () => {
   setOpen(!open);
-  try { open ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, "1"); } catch {}
+  try { localStorage.setItem(KEY, open ? "0" : "1"); } catch {}
 };
 let saved = null;
 try { saved = localStorage.getItem(KEY); } catch {}
-setOpen(!saved); // mặc định là hiện, khách đã ẩn thì lần sau vẫn ẩn
+// Khách đã tự chọn thì giữ nguyên, chưa chọn thì điện thoại (cả khi xoay ngang) ẩn, máy tính hiện.
+setOpen(saved ? saved === "0" : !matchMedia("(max-width:900px),(max-height:500px)").matches);
 
 // list: mới nhất đứng đầu, đúng thứ tự API trả về.
 export function showChat(list) {
