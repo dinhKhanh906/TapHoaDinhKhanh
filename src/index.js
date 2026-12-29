@@ -81,7 +81,7 @@ const KG_PRICE = "CASE WHEN unit='kg' THEN price END price";
 async function getShop({ db }) {
   const [s, products] = await Promise.all([
     settings(db),
-    db.prepare(`SELECT id, name, description, ${KG_PRICE} FROM products WHERE active=1 ORDER BY id`).all(),
+    db.prepare(`SELECT id, name, description, ${KG_PRICE} FROM products WHERE active=1 ORDER BY sort, id`).all(),
   ]);
   const { shop_name, contact, about_url, pickup, about } = s;
   return json({ shop: { shop_name, contact, about_url, pickup, about, open: s.open === "1", qr: hasBank(s) }, products: products.results });
@@ -277,7 +277,7 @@ async function postPassword({ db, req }) {
 async function getData({ db }) {
   const [shop, products, orders, comments] = await Promise.all([
     settings(db),
-    db.prepare("SELECT * FROM products ORDER BY id").all(),
+    db.prepare("SELECT * FROM products ORDER BY sort, id").all(),
     db.prepare("SELECT id, code, name, phone, note, pay, status, paid, created_at, synced_rev>=rev synced FROM orders ORDER BY id DESC").all(),
     db.prepare("SELECT * FROM comments ORDER BY id DESC LIMIT 500").all(),
   ]);
@@ -316,8 +316,14 @@ function productOf(b) {
   return [name, line(b.description, 200), "kg", price, b.active ? 1 : 0];
 }
 async function postProduct({ db, req }) {
-  await db.prepare("INSERT INTO products (name, description, unit, price, active) VALUES (?,?,?,?,?)").bind(...productOf(await body(req))).run();
+  await db.prepare("INSERT INTO products (name, description, unit, price, active, sort) SELECT ?,?,?,?,?, COALESCE(MAX(sort),0)+1 FROM products").bind(...productOf(await body(req))).run();
   return json({ ok: true }, 201);
+}
+async function putProductOrder({ db, req }) {
+  const { ids } = await body(req);
+  if (!Array.isArray(ids) || !ids.length || ids.length > 1000 || !ids.every(Number.isInteger)) throw new Fail(400, "Thứ tự không hợp lệ.");
+  return changed(await db.prepare(
+    "UPDATE products SET sort=(SELECT key+1 FROM json_each(?1) WHERE value=products.id) WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(ids)).run());
 }
 async function putProduct({ db, req, id, later }) {
   const p = productOf(await body(req));
@@ -399,7 +405,7 @@ const ADMIN = {
   "GET /data": getData, "GET /latest": getLatest, "POST /password": postPassword, "PUT /about": putAbout, "PUT /shop": putShop,
   "PUT /sheet": putSheet, "POST /sync": postSync,
   "PUT /orders/:id": putOrder, "DELETE /orders/:id": deleteOrder,
-  "POST /products": postProduct, "PUT /products/:id": putProduct, "DELETE /products/:id": deleteProduct,
+  "POST /products": postProduct, "PUT /products": putProductOrder, "PUT /products/:id": putProduct, "DELETE /products/:id": deleteProduct,
   "PUT /comments/:id": putComment, "DELETE /comments/:id": deleteComment,
 };
 

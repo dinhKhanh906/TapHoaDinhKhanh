@@ -174,14 +174,45 @@ function exportOrders(list) {
 }
 
 // ---------- Loại chè ----------
+let moves = 0, saving = Promise.resolve();
+const prods = () => [...document.querySelectorAll('.prod:not([data-id=""])')];
+// Chỉ dời chỗ các dòng, không vẽ lại, để không mất nội dung đang sửa dở ở dòng khác.
+function edges() {
+  const list = prods();
+  list.forEach((f, i) => { f.querySelector("[data-mv=up]").disabled = !i; f.querySelector("[data-mv=down]").disabled = i === list.length - 1; });
+}
+function place() {
+  const forms = new Map(prods().map(f => [+f.dataset.id, f]));
+  if ([...forms.keys()].join() === data.products.map(p => p.id).join()) return; // đúng thứ tự rồi thì khỏi động vào
+  for (const p of data.products) { const f = forms.get(p.id); f?.parentNode.append(f); }
+  edges();
+}
+function move(btn) {
+  const f = btn.closest("form"), up = btn.dataset.mv === "up", list = prods(), other = list[list.indexOf(f) + (up ? -1 : 1)];
+  if (!other) return;
+  if (up) f.after(other); else f.before(other); // dời dòng bên cạnh để nút vừa bấm không mất focus
+  edges();
+  if (btn.disabled) f.querySelector("[data-mv]:not(:disabled)")?.focus();
+  const ids = prods().map(x => +x.dataset.id), turn = ++moves;
+  saving = saving.then(async () => {
+    if (turn !== moves || !data) return; // bấm liên tiếp thì chỉ lưu thứ tự cuối
+    try {
+      await api("/products", "PUT", { ids });
+      data?.products.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      toast("Đã lưu thứ tự");
+    } catch (x) { toast(x.message, true); }
+    if (data && turn === moves) place();
+  });
+}
 function products() {
-  const row = p => `<form class="prod" data-id="${p.id || ""}"><label>Tên chè<input name="name" value="${esc(p.name)}" maxlength="80" required></label>
+  const row = p => `<form class="prod" data-id="${p.id || ""}">${p.id ? `<div class="mv"><button type="button" data-mv="up" title="Đưa lên" aria-label="Đưa ${esc(p.name)} lên">↑</button><button type="button" data-mv="down" title="Đưa xuống" aria-label="Đưa ${esc(p.name)} xuống">↓</button></div>` : ""}<label>Tên chè<input name="name" value="${esc(p.name)}" maxlength="80" required></label>
     <label>Mô tả<input name="description" value="${esc(p.description)}" maxlength="200"></label>
     <label>Đơn giá 1 kg (đồng)<input name="price" type="number" min="0" step="10" value="${p.price ?? ""}" placeholder="Báo sau"></label>
     <label class="ck"><input name="active" type="checkbox" ${p.active ? "checked" : ""}>Đang bán</label><button class="pri">${p.id ? "Lưu" : "Thêm chè"}</button>${p.id ? '<button type="button" class="del">Xoá</button>' : "<span></span>"}
     ${p.unit !== "kg" && p.price !== null ? `<p class="old">Giá này nhập theo ${esc(p.unit)}, khách đang thấy "Báo giá sau". Sửa thành giá 1 kg rồi bấm Lưu.</p>` : ""}</form>`;
-  $("m").innerHTML = `<div class="panel"><h2>Các loại chè</h2><p class="quiet" style="margin-bottom:14px">Nhập giá của 1 kg. Khách chọn mua theo lạng (100g) hoặc kg, trang tự quy đổi giá. Để trống giá thì khách thấy "Báo giá sau". Khi bạn nhập giá, các đơn chưa có giá sẽ nhận giá đó; đơn đã có giá giữ nguyên.</p>${data.products.map(row).join("")}</div>
+  $("m").innerHTML = `<div class="panel"><h2>Các loại chè</h2><p class="quiet" style="margin-bottom:14px">Nhập giá của 1 kg. Khách chọn mua theo lạng (100g) hoặc kg, trang tự quy đổi giá. Để trống giá thì khách thấy "Báo giá sau". Khi bạn nhập giá, các đơn chưa có giá sẽ nhận giá đó; đơn đã có giá giữ nguyên. Bấm ↑ ↓ để đổi thứ tự hiện trên trang khách, thứ tự được lưu ngay.</p><div>${data.products.map(row).join("")}</div></div>
     <div class="panel"><h2>Thêm loại mới</h2>${row({ active: 1, unit: "kg", price: null })}</div>`;
+  edges();
   $("m").onsubmit = e => {
     e.preventDefault();
     const f = e.target.elements, id = e.target.dataset.id;
@@ -189,6 +220,7 @@ function products() {
     act(() => api("/products" + (id ? "/" + id : ""), id ? "PUT" : "POST", b), id ? "Đã lưu" : "Đã thêm chè");
   };
   $("m").onclick = async e => {
+    if (e.target.dataset.mv) return move(e.target);
     if (!e.target.matches(".del")) return;
     const f = e.target.closest("form");
     if (await ask(`Xoá "${f.elements.name.value}"? Các đơn đã đặt vẫn giữ nguyên.`)) act(() => api("/products/" + f.dataset.id, "DELETE"), "Đã xoá");
