@@ -1,9 +1,10 @@
 import { $, esc, vnd, when, call } from "/common.js";
-import { startBand } from "/band.js";
+import { showChat } from "/chat.js";
+import { UNITS, LABELS, priceIn } from "/units.js";
 
 const STATUS = { new: "Chờ xác nhận", confirmed: "Đã xác nhận", delivered: "Đã nhận hàng", cancelled: "Đã huỷ" };
 const form = $("form");
-const qty = {};
+const qty = {}, unit = {};
 let products = [], open = false, qrOn = false;
 
 // ---------- Cửa hàng và số lượng ----------
@@ -25,13 +26,19 @@ function showAbout(raw) {
 }
 function draw() {
   let sum = 0, unknown = false;
-  for (const p of products) if (qty[p.id]) p.price === null ? (unknown = true) : (sum += p.price * qty[p.id]);
+  for (const p of products) if (qty[p.id]) p.price === null ? (unknown = true) : (sum += priceIn(p.price, unit[p.id]) * qty[p.id]);
   $("total").textContent = unknown ? "Báo giá sau" : vnd(sum);
   $("hint").textContent = unknown ? "Cửa hàng sẽ báo giá khi gọi xác nhận." : form.elements.pay.value === "qr" ? "Mã QR hiện ngay sau khi bạn đặt." : "";
 }
 function setQty(id, n) {
   qty[id] = Math.max(0, Math.min(500, Math.floor(+n) || 0));
   document.querySelector(`[data-q="${id}"]`).value = qty[id];
+  draw();
+}
+function setUnit(id, u) {
+  unit[id] = u;
+  const { price } = products.find(p => p.id === +id);
+  document.querySelector(`[data-price="${id}"]`).textContent = price === null ? "Báo giá sau" : `${vnd(priceIn(price, u))} / ${u}`;
   draw();
 }
 async function load() {
@@ -48,9 +55,11 @@ async function load() {
     if (shop.about_url) { $("aboutLink").href = shop.about_url; $("aboutLink").hidden = false; }
     showAbout(shop.about);
     $("items").innerHTML = products.map(p => `<div class="item"><div><strong>${esc(p.name)}</strong><small>${esc(p.description)}</small>
-      <span class="price">${p.price === null ? "Báo giá sau" : `${vnd(p.price)} / ${esc(p.unit)}`}</span></div>
-      <div class="step"><button type="button" data-d="-1" data-id="${p.id}" aria-label="Bớt một ${esc(p.unit)} ${esc(p.name)}">−</button><input type="number" min="0" max="500" value="0" data-q="${p.id}" aria-label="Số ${esc(p.unit)} ${esc(p.name)}"><button type="button" data-d="1" data-id="${p.id}" aria-label="Thêm một ${esc(p.unit)} ${esc(p.name)}">+</button></div></div>`).join("")
+      <span class="price" data-price="${p.id}"></span></div>
+      <div class="amount"><div class="units" role="radiogroup" aria-label="Đơn vị ${esc(p.name)}">${Object.keys(UNITS).map((u, i) => `<label><input type="radio" name="unit-${p.id}" value="${u}" data-u="${p.id}" ${i ? "" : "checked"}>${LABELS[u]}</label>`).join("")}</div>
+      <div class="step"><button type="button" data-d="-1" data-id="${p.id}" aria-label="Bớt ${esc(p.name)}">−</button><input type="number" min="0" max="500" value="0" data-q="${p.id}" aria-label="Số lượng ${esc(p.name)}"><button type="button" data-d="1" data-id="${p.id}" aria-label="Thêm ${esc(p.name)}">+</button></div></div></div>`).join("")
       || '<p class="quiet">Hiện chưa có loại chè nào đang bán.</p>';
+    for (const p of products) setUnit(p.id, Object.keys(UNITS)[0]);
     if (products.length === 1) setQty(products[0].id, 1);
     $("go").disabled = !open || !products.length;
   } catch {
@@ -59,7 +68,7 @@ async function load() {
   draw();
 }
 $("items").onclick = e => { const b = e.target.closest("[data-d]"); if (b) setQty(b.dataset.id, (qty[b.dataset.id] || 0) + +b.dataset.d); };
-$("items").onchange = e => { if (e.target.dataset.q) setQty(e.target.dataset.q, e.target.value); };
+$("items").onchange = e => { const { q, u } = e.target.dataset; if (q) setQty(q, e.target.value); if (u) setUnit(u, e.target.value); };
 form.onchange = draw;
 
 // ---------- Đặt hàng ----------
@@ -81,8 +90,8 @@ form.onsubmit = async e => {
   const err = $("err"), go = $("go"), f = form.elements;
   const bad = (m, name) => { err.textContent = m; if (name) f[name].focus(); };
   err.textContent = "";
-  const items = products.filter(p => qty[p.id]).map(p => ({ id: p.id, qty: qty[p.id] }));
-  if (!items.length) return bad("Chọn ít nhất một gói chè.");
+  const items = products.filter(p => qty[p.id]).map(p => ({ id: p.id, qty: qty[p.id], unit: unit[p.id] }));
+  if (!items.length) return bad("Chọn ít nhất một loại chè.");
   if (!f.name.value.trim()) return bad("Nhập họ tên.", "name");
   if (!/^(\+?84|0)\d{9,10}$/.test(f.phone.value.replace(/[\s.\-()]/g, ""))) return bad("Số điện thoại chưa đúng. Ví dụ: 0912 345 678.", "phone");
   const order = { name: f.name.value, phone: f.phone.value, note: f.note.value, pay: f.pay.value, website: f.website.value, hideName: f.hideName.checked, items };
@@ -128,14 +137,11 @@ $("findOut").onclick = async e => {
 };
 
 // ---------- Bình luận ----------
-const showBand = startBand($("band"), $("bandToggle"));
 let comments = [], shownCount = 6;
 function drawComments() {
-  $("bandEmpty").hidden = comments.length > 0;
-  $("lanes").hidden = $("bandToggle").hidden = !comments.length;
-  showBand(comments);
+  showChat(comments);
   $("cmList").innerHTML = (comments.slice(0, shownCount).map(c => `<article class="cm"><b>${esc(c.name)}</b><small>${when(c.at)}</small><p>${esc(c.text)}</p></article>`).join("")
-    || '<p class="quiet">Chưa có bình luận nào. Bình luận đầu tiên sẽ chạy ngay trên đầu trang.</p>')
+    || '<p class="quiet">Chưa có bình luận nào. Bạn viết bình luận đầu tiên nhé.</p>')
     + (comments.length > shownCount ? '<button type="button" class="second" id="cmMore">Xem thêm bình luận</button>' : "");
 }
 $("cmList").onclick = e => { if (e.target.id === "cmMore") { shownCount += 12; drawComments(); } };
@@ -157,7 +163,7 @@ cm.onsubmit = async e => {
   try {
     const c = await call("/api/comments", { method: "POST", body: { name: f.name.value, text: f.text.value, website: f.website.value } });
     f.text.value = ""; f.text.oninput();
-    $("cmOk").textContent = c.visible ? "Đã đăng. Bình luận của bạn đang chạy trên đầu trang." : "Đã gửi. Bình luận sẽ hiện sau khi cửa hàng duyệt.";
+    $("cmOk").textContent = c.visible ? "Đã đăng bình luận của bạn." : "Đã gửi. Bình luận sẽ hiện sau khi cửa hàng duyệt.";
     if (c.visible) loadComments();
   } catch (x) { $("cmErr").textContent = x.message; }
   b.disabled = false;
@@ -175,7 +181,7 @@ async function showNews() {
   while (queue.length) {
     const o = queue.shift();
     if (mine.has(o.phone)) continue;
-    $("newsText").innerHTML = `<b>${esc(o.name)}</b> (${esc(o.phone)}) đã đặt ${o.qty} ${esc(o.unit)}<small>${ago(o.at)}</small>`;
+    $("newsText").innerHTML = `<b>${esc(o.name)}</b> (${esc(o.phone)}) đã đặt ${o.qty.toLocaleString("vi-VN")} ${esc(o.unit)}<small>${ago(o.at)}</small>`;
     $("news").classList.add("on");
     await Promise.race([wait(6000), new Promise(r => (closeNews = r))]);
     $("news").classList.remove("on");

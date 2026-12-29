@@ -1,5 +1,6 @@
 import { BANKS, payload, qrSvg } from "./vietqr.js";
 import { SHEET_URL, send, sync } from "./sheet.js";
+import { UNITS, priceIn, kgOf } from "../public/units.js";
 
 const DAY = 864e5;
 const MINUTE = 6e4;
@@ -74,10 +75,13 @@ async function withItems(db, orders, itemsQuery) {
 
 // ---------- Trang khách ----------
 
+// Giá nhập từ trước khi bán theo cân (đơn vị chưa phải kg) coi như chưa có, đến khi admin xem lại và bấm Lưu.
+const KG_PRICE = "CASE WHEN unit='kg' THEN price END price";
+
 async function getShop({ db }) {
   const [s, products] = await Promise.all([
     settings(db),
-    db.prepare("SELECT id, name, description, unit, price FROM products WHERE active=1 ORDER BY id").all(),
+    db.prepare(`SELECT id, name, description, ${KG_PRICE} FROM products WHERE active=1 ORDER BY id`).all(),
   ]);
   const { shop_name, contact, about_url, pickup, about } = s;
   return json({ shop: { shop_name, contact, about_url, pickup, about, open: s.open === "1", qr: hasBank(s) }, products: products.results });
@@ -110,18 +114,19 @@ async function postOrder({ db, req, later }) {
   if (s.open !== "1") throw new Fail(403, "Cửa hàng đang tạm ngừng nhận đơn.");
   const pay = b.pay === "qr" && hasBank(s) ? "qr" : "later";
 
-  const { results } = await db.prepare("SELECT id, name, unit, price FROM products WHERE active=1").all();
+  const { results } = await db.prepare(`SELECT id, name, ${KG_PRICE} FROM products WHERE active=1`).all();
   const stock = new Map(results.map(p => [p.id, p]));
   const wanted = new Map();
   for (const i of Array.isArray(b.items) ? b.items.slice(0, 100) : []) {
     if (!stock.has(i?.id)) throw new Fail(409, "Có loại chè vừa ngừng bán. Tải lại trang rồi đặt lại.");
     if (!Number.isInteger(i.qty) || i.qty < 1 || i.qty > 500) throw new Fail(400, "Số lượng phải từ 1 đến 500.");
-    wanted.set(i.id, i.qty);
+    if (typeof i.unit !== "string" || !Object.hasOwn(UNITS, i.unit)) throw new Fail(400, "Chưa chọn đơn vị lạng hoặc kg. Tải lại trang rồi đặt lại.");
+    wanted.set(i.id, { qty: i.qty, unit: i.unit });
   }
-  if (!wanted.size) throw new Fail(400, "Chọn ít nhất một gói chè.");
+  if (!wanted.size) throw new Fail(400, "Chọn ít nhất một loại chè.");
   await limit(db, req, "order", 60, 10);
 
-  const items = [...wanted].map(([id, qty]) => ({ ...stock.get(id), qty }));
+  const items = [...wanted].map(([id, { qty, unit }]) => ({ id, name: stock.get(id).name, qty, unit, price: priceIn(stock.get(id).price, unit) }));
   const order = { code: newCode(), name, phone, pay };
   try {
     await db.batch([
@@ -141,14 +146,18 @@ async function postOrder({ db, req, later }) {
 
 async function getRecent({ db }) {
   const { results } = await db.prepare(
-    `SELECT o.id, o.name, o.phone, o.hide_name, o.created_at at, SUM(i.qty) qty, COUNT(DISTINCT i.unit) units, MIN(i.unit) unit
+    `SELECT o.id, o.name, o.phone, o.hide_name, o.created_at at, json_group_array(json_object('qty', i.qty, 'unit', i.unit)) items
      FROM orders o JOIN order_items i ON i.order_code=o.code
      WHERE o.created_at>? AND o.status<>'cancelled' GROUP BY o.id ORDER BY o.id DESC LIMIT 20`).bind(Date.now() - DAY).all();
-  return json(results.map(o => ({
-    id: o.id, at: o.at, qty: o.qty, unit: o.units === 1 ? o.unit : "món",
-    name: o.hide_name ? "Một khách hàng" : o.name,
-    phone: o.phone.slice(0, 2) + "*****" + o.phone.slice(-3),
-  })));
+  return json(results.map(o => {
+    const items = JSON.parse(o.items), kg = kgOf(items), count = items.reduce((s, i) => s + i.qty, 0);
+    const [qty, unit] = items.every(i => i.unit === items[0].unit) ? [count, items[0].unit] : kg === null ? [count, "món"] : [kg, "kg"];
+    return {
+      id: o.id, at: o.at, qty, unit,
+      name: o.hide_name ? "Một khách hàng" : o.name,
+      phone: o.phone.slice(0, 2) + "*****" + o.phone.slice(-3),
+    };
+  }));
 }
 
 async function postLookup({ db, req }) {
@@ -299,11 +308,12 @@ async function deleteOrder({ db, id }) {
 }
 
 function productOf(b) {
-  const name = line(b.name, 80), unit = line(b.unit, 20) || "gói";
+  const name = line(b.name, 80);
   if (!name) throw new Fail(400, "Nhập tên chè.");
   const price = b.price ?? null;
   if (price !== null && (!Number.isInteger(price) || price < 0 || price > 1e9)) throw new Fail(400, "Giá không hợp lệ.");
-  return [name, line(b.description, 200), unit, price, b.active ? 1 : 0];
+  if (price % 10) throw new Fail(400, "Giá 1 kg phải chia hết cho 10 để quy ra giá 1 lạng."); // giá lưu bằng số nguyên
+  return [name, line(b.description, 200), "kg", price, b.active ? 1 : 0];
 }
 async function postProduct({ db, req }) {
   await db.prepare("INSERT INTO products (name, description, unit, price, active) VALUES (?,?,?,?,?)").bind(...productOf(await body(req))).run();
@@ -313,9 +323,9 @@ async function putProduct({ db, req, id, later }) {
   const p = productOf(await body(req));
   const [r] = await db.batch([
     db.prepare("UPDATE products SET name=?, description=?, unit=?, price=?, active=? WHERE id=?").bind(...p, id),
-    db.prepare("UPDATE orders SET rev=rev+1 WHERE ? IS NOT NULL AND code IN (SELECT order_code FROM order_items WHERE product_id=? AND price IS NULL)").bind(p[3], id),
-    // Đơn đặt lúc chưa có giá sẽ nhận giá vừa nhập; đơn đã có giá giữ nguyên.
-    db.prepare("UPDATE order_items SET price=? WHERE product_id=? AND price IS NULL").bind(p[3], id),
+    db.prepare("UPDATE orders SET rev=rev+1 WHERE ? IS NOT NULL AND code IN (SELECT order_code FROM order_items WHERE product_id=? AND price IS NULL AND unit IN ('lạng','kg'))").bind(p[3], id),
+    // Đơn đặt lúc chưa có giá sẽ nhận giá vừa nhập; đơn đã có giá giữ nguyên. Đơn cũ theo gói không áp giá kg được.
+    ...Object.keys(UNITS).map(unit => db.prepare("UPDATE order_items SET price=? WHERE product_id=? AND price IS NULL AND unit=?").bind(priceIn(p[3], unit), id, unit)),
   ]);
   later(sync(db));
   return changed(r);

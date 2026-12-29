@@ -2,7 +2,7 @@
 
 Trang đặt chè chạy trên Cloudflare Workers, dữ liệu lưu trong D1.
 
-- `/` trang khách: đặt chè, tra đơn, mã VietQR, bình luận chạy trên đầu trang
+- `/` trang khách: đặt chè, tra đơn, mã VietQR, bong bóng bình luận chạy lên ở bên trái (ẩn/hiện được)
 - `/admin` quản lý đơn, loại chè, bình luận, giới thiệu, cài đặt, Google Sheet, xuất Excel
 
 ## Chạy trên máy
@@ -26,6 +26,10 @@ Khi đã nối GitHub với Cloudflare (Workers Builds), push lên nhánh `main`
 Muốn đưa lên thủ công thì chạy `npm run deploy`. Lệnh này cập nhật database trước, đưa code lên sau.
 
 Đổi cấu trúc database: thêm file mới `migrations/0002_ten.sql`, không sửa file cũ.
+
+## Đơn vị và giá
+
+Trong `/admin` chỉ nhập giá 1 kg. Khách chọn lạng (100g) hoặc kg, giá tự quy đổi. Quy tắc nằm ở `public/units.js`.
 
 ## Google Sheet
 

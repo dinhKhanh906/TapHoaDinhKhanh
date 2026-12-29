@@ -2,7 +2,7 @@
 // Nhận đơn hàng từ trang bán chè và ghi vào tab "Đơn hàng web".
 const TOKEN = '__TOKEN__';
 const TAB = 'Đơn hàng web';
-const HEAD = ['Mã đơn', 'Thời gian', 'Họ tên', 'Số điện thoại', 'Chè đặt', 'Tổng số lượng', 'Tổng tiền (đ)', 'Khách chọn', 'Thanh toán', 'Trạng thái', 'Ghi chú'];
+const HEAD = ['Mã đơn', 'Thời gian', 'Họ tên', 'Số điện thoại', 'Chè đặt', 'Tổng khối lượng (kg)', 'Tổng tiền (đ)', 'Khách chọn', 'Thanh toán', 'Trạng thái', 'Ghi chú'];
 
 function doPost(e) {
   const reply = data => ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);

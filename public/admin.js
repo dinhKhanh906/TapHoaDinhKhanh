@@ -1,6 +1,7 @@
 import { $, esc, vnd, when, call } from "/common.js";
 import { editor } from "/editor.js";
 import { workbook, excelDay, TEXT, NUMBER, DATE, WRAP } from "/xlsx.js";
+import { UNITS, kgOf } from "/units.js";
 
 const STATUS = { new: "Mới", confirmed: "Đã xác nhận", delivered: "Đã nhận hàng", cancelled: "Đã huỷ" };
 const PAY = { qr: "Chuyển khoản QR", later: "Thanh toán sau" };
@@ -11,7 +12,6 @@ const filter = { q: "", status: "", paid: "" };
 
 const money = n => (n === null ? "Chưa có giá" : vnd(n));
 const total = o => (o.items.some(i => i.price === null) ? null : o.items.reduce((s, i) => s + i.price * i.qty, 0));
-const count = o => o.items.reduce((s, i) => s + i.qty, 0);
 const options = (map, picked) => Object.entries(map).map(([k, v]) => `<option value="${esc(k)}" ${k === String(picked) ? "selected" : ""}>${esc(v)}</option>`).join("");
 
 async function api(path, method = "GET", body) {
@@ -152,16 +152,17 @@ function rows() {
 function exportOrders(list) {
   const byTea = new Map();
   for (const o of list) if (o.status !== "cancelled") for (const i of o.items) {
-    const key = i.name + "|" + i.unit, r = byTea.get(key) || [i.name, i.unit, 0, 0, 0];
-    r[2] += i.qty; r[3]++; r[4] = i.price === null || r[4] === null ? null : r[4] + i.price * i.qty;
+    const byKg = Object.hasOwn(UNITS, i.unit), unit = byKg ? "kg" : i.unit; // lạng và kg gộp chung thành kg
+    const key = i.name + "|" + unit, r = byTea.get(key) || [i.name, unit, 0, 0, 0];
+    r[2] = byKg ? (r[2] * 10 + i.qty * UNITS[i.unit]) / 10 : r[2] + i.qty; r[3]++; r[4] = i.price === null || r[4] === null ? null : r[4] + i.price * i.qty;
     byTea.set(key, r);
   }
   const file = workbook([
-    { name: "Đơn hàng", cols: [["Mã đơn", 14, TEXT], ["Thời gian", 18, DATE], ["Họ tên", 24, TEXT], ["Số điện thoại", 15, TEXT], ["Chè đặt", 38, WRAP], ["Tổng số lượng", 15, NUMBER], ["Tổng tiền (đ)", 16, NUMBER], ["Thanh toán", 18, TEXT], ["Khách chọn", 18, TEXT], ["Trạng thái", 15, TEXT], ["Ghi chú", 32, WRAP]],
-      rows: list.map(o => [o.code, excelDay(o.created_at), o.name, o.phone, o.items.map(i => `${i.name} × ${i.qty} ${i.unit}`).join("\n"), count(o), total(o), o.paid ? "Đã thanh toán" : "Chưa thanh toán", PAY[o.pay], STATUS[o.status], o.note]) },
+    { name: "Đơn hàng", cols: [["Mã đơn", 14, TEXT], ["Thời gian", 18, DATE], ["Họ tên", 24, TEXT], ["Số điện thoại", 15, TEXT], ["Chè đặt", 38, WRAP], ["Tổng (kg)", 12, TEXT], ["Tổng tiền (đ)", 16, NUMBER], ["Thanh toán", 18, TEXT], ["Khách chọn", 18, TEXT], ["Trạng thái", 15, TEXT], ["Ghi chú", 32, WRAP]],
+      rows: list.map(o => [o.code, excelDay(o.created_at), o.name, o.phone, o.items.map(i => `${i.name} × ${i.qty} ${i.unit}`).join("\n"), kgOf(o.items), total(o), o.paid ? "Đã thanh toán" : "Chưa thanh toán", PAY[o.pay], STATUS[o.status], o.note]) },
     { name: "Chi tiết", cols: [["Mã đơn", 14, TEXT], ["Họ tên", 24, TEXT], ["Số điện thoại", 15, TEXT], ["Loại chè", 34, TEXT], ["Đơn vị", 10, TEXT], ["Số lượng", 11, NUMBER], ["Đơn giá (đ)", 14, NUMBER], ["Thành tiền (đ)", 16, NUMBER], ["Trạng thái", 15, TEXT]],
       rows: list.flatMap(o => o.items.map(i => [o.code, o.name, o.phone, i.name, i.unit, i.qty, i.price, i.price === null ? null : i.price * i.qty, STATUS[o.status]])) },
-    { name: "Tổng hợp", cols: [["Loại chè (không tính đơn huỷ)", 36, TEXT], ["Đơn vị", 10, TEXT], ["Số lượng", 11, NUMBER], ["Số đơn", 10, NUMBER], ["Thành tiền (đ)", 16, NUMBER]],
+    { name: "Tổng hợp", cols: [["Loại chè (không tính đơn huỷ)", 36, TEXT], ["Đơn vị", 10, TEXT], ["Số lượng", 11, TEXT], ["Số đơn", 10, NUMBER], ["Thành tiền (đ)", 16, NUMBER]],
       rows: [...byTea.values()].sort((a, b) => b[2] - a[2]) },
   ]);
   const a = document.createElement("a");
@@ -175,15 +176,16 @@ function exportOrders(list) {
 // ---------- Loại chè ----------
 function products() {
   const row = p => `<form class="prod" data-id="${p.id || ""}"><label>Tên chè<input name="name" value="${esc(p.name)}" maxlength="80" required></label>
-    <label>Mô tả<input name="description" value="${esc(p.description)}" maxlength="200"></label><label>Đơn vị<input name="unit" value="${esc(p.unit)}" maxlength="20" required></label>
-    <label>Giá (đồng)<input name="price" type="number" min="0" step="1" value="${p.price ?? ""}" placeholder="Báo sau"></label>
-    <label class="ck"><input name="active" type="checkbox" ${p.active ? "checked" : ""}>Đang bán</label><button class="pri">${p.id ? "Lưu" : "Thêm chè"}</button>${p.id ? '<button type="button" class="del">Xoá</button>' : "<span></span>"}</form>`;
-  $("m").innerHTML = `<div class="panel"><h2>Các loại chè</h2><p class="quiet" style="margin-bottom:14px">Để trống giá thì khách thấy "Báo giá sau". Khi bạn nhập giá, các đơn chưa có giá sẽ nhận giá đó; đơn đã có giá giữ nguyên.</p>${data.products.map(row).join("")}</div>
-    <div class="panel"><h2>Thêm loại mới</h2>${row({ active: 1, unit: "gói" })}</div>`;
+    <label>Mô tả<input name="description" value="${esc(p.description)}" maxlength="200"></label>
+    <label>Đơn giá 1 kg (đồng)<input name="price" type="number" min="0" step="10" value="${p.price ?? ""}" placeholder="Báo sau"></label>
+    <label class="ck"><input name="active" type="checkbox" ${p.active ? "checked" : ""}>Đang bán</label><button class="pri">${p.id ? "Lưu" : "Thêm chè"}</button>${p.id ? '<button type="button" class="del">Xoá</button>' : "<span></span>"}
+    ${p.unit !== "kg" && p.price !== null ? `<p class="old">Giá này nhập theo ${esc(p.unit)}, khách đang thấy "Báo giá sau". Sửa thành giá 1 kg rồi bấm Lưu.</p>` : ""}</form>`;
+  $("m").innerHTML = `<div class="panel"><h2>Các loại chè</h2><p class="quiet" style="margin-bottom:14px">Nhập giá của 1 kg. Khách chọn mua theo lạng (100g) hoặc kg, trang tự quy đổi giá. Để trống giá thì khách thấy "Báo giá sau". Khi bạn nhập giá, các đơn chưa có giá sẽ nhận giá đó; đơn đã có giá giữ nguyên.</p>${data.products.map(row).join("")}</div>
+    <div class="panel"><h2>Thêm loại mới</h2>${row({ active: 1, unit: "kg", price: null })}</div>`;
   $("m").onsubmit = e => {
     e.preventDefault();
     const f = e.target.elements, id = e.target.dataset.id;
-    const b = { name: f.name.value, description: f.description.value, unit: f.unit.value, price: f.price.value === "" ? null : +f.price.value, active: f.active.checked };
+    const b = { name: f.name.value, description: f.description.value, price: f.price.value === "" ? null : +f.price.value, active: f.active.checked };
     act(() => api("/products" + (id ? "/" + id : ""), id ? "PUT" : "POST", b), id ? "Đã lưu" : "Đã thêm chè");
   };
   $("m").onclick = async e => {
@@ -198,7 +200,7 @@ function comments() {
   const row = c => `<div class="cm" data-id="${c.id}"><div><b>${esc(c.name)}</b><small>${when(c.created_at)}</small><p>${esc(c.text)}</p></div><button data-v="${c.visible ? 0 : 1}" class="${c.visible ? "" : "pri"}">${c.visible ? "Ẩn" : "Cho hiện"}</button><button class="del">Xoá</button></div>`;
   const waiting = data.comments.filter(c => !c.visible), live = data.comments.filter(c => c.visible);
   $("m").innerHTML = `<div class="panel mid"><h2>Chờ duyệt hoặc đang ẩn</h2>${waiting.map(row).join("") || '<p class="quiet">Không có bình luận nào đang chờ.</p>'}</div>
-    <div class="panel mid"><h2>Đang chạy trên trang</h2>${live.map(row).join("") || '<p class="quiet">Chưa có bình luận nào đang hiện.</p>'}</div>`;
+    <div class="panel mid"><h2>Đang hiện trên trang</h2>${live.map(row).join("") || '<p class="quiet">Chưa có bình luận nào đang hiện.</p>'}</div>`;
   $("m").onclick = async e => {
     const id = e.target.closest(".cm")?.dataset.id;
     if (!id) return;

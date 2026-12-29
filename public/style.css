@@ -11,17 +11,17 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
 main,nav,footer,.comments{width:100%;max-width:1120px;margin-inline:auto;padding-inline:28px}
 
-/* Dải bình luận chạy, viền dưới là nẹp nia tre quấn đỏ */
-.band{position:relative;display:flex;align-items:center;gap:16px;min-height:118px;background:var(--leaf);color:#fff;overflow:hidden;padding:12px 20px 22px 0}
-.band::after{content:"";position:absolute;inset:auto 0 0;height:10px;background:repeating-linear-gradient(100deg,var(--bamboo) 0 64px,var(--rim) 64px 84px)}
-.lanes{flex:1;min-width:0;display:grid;gap:4px;overflow:hidden;mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
-.lane{position:relative;height:40px}
-.lane p{position:absolute;left:0;top:0;line-height:40px;white-space:nowrap;will-change:transform}
-.lane b{color:var(--liquor);font-weight:600;margin-right:10px}
-.lane:nth-child(2) p{font-size:.94rem;color:#dfe7da}
-.band-empty{flex:1;padding-left:20px;text-align:center}
-.band-btn{background:none;border:1px solid #8fa396;border-radius:6px;padding:6px 14px;font-weight:500;font-size:.9rem}
-.band-btn:hover{background:#30463c}.band-btn:focus-visible{outline-color:var(--liquor)}
+/* Bình luận dạng bong bóng, trôi từ dưới lên, không có nền. Màn rộng: cột riêng bên trái.
+   Màn hẹp hơn 1240px: nổi ở góc trái dưới, bấm xuyên qua được để không cản form. */
+.chat{position:fixed;left:0;top:0;bottom:64px;z-index:4;width:300px;overflow:hidden;pointer-events:none;mask-image:linear-gradient(transparent,#000 25%,#000 calc(100% - 24px),transparent)}
+.chat p{position:absolute;left:24px;top:0;width:fit-content;max-width:calc(100% - 40px);padding:9px 14px 10px;background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 0;box-shadow:0 3px 12px #1f30291f;font-size:.94rem;line-height:1.42;overflow-wrap:anywhere;will-change:transform;pointer-events:auto}
+/* đuôi bong bóng */
+.chat p::before{content:"";position:absolute;left:-10px;bottom:-1px;width:10px;height:12px;background:#fff;clip-path:polygon(100% 0,100% 100%,0 100%)}
+.chat b{display:block;color:var(--rim);font-weight:600;font-size:.86rem}
+.chat-toggle{position:fixed;left:16px;bottom:16px;z-index:4;padding:8px 14px;border:1px solid var(--edge);border-radius:8px;background:#fff;font-weight:500;font-size:.9rem}
+.chat-toggle:hover{background:var(--ground)}
+.chat-off .chat{display:none}
+@media(min-width:1240px){html:not(.chat-off) body{padding-left:300px}}
 
 nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 24px;padding-top:18px}
 nav a,nav button{background:none;border:0;padding:8px 0;font-weight:500;text-decoration:none;color:inherit}
@@ -42,6 +42,12 @@ h1{font-size:clamp(2.4rem,5.4vw,4rem);line-height:1.08}h1 span{white-space:nowra
 .item{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;padding-bottom:20px;margin-bottom:20px;border-bottom:1px solid var(--line)}
 .item strong,.item small,.price{display:block}.item strong{font-weight:600}.item small{color:var(--soft);font-size:.9rem}
 .price{margin-top:4px;color:var(--rim);font-weight:600}
+.amount{display:grid;gap:8px;justify-items:end}
+.units{display:flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.units label{position:relative;padding:7px 12px;font-size:.9rem;white-space:nowrap;cursor:pointer}.units label+label{border-left:1px solid var(--edge)}
+.units label:hover{background:var(--ground)}.units label:has(:checked){background:var(--leaf);color:#fff}
+.units input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.units label:has(:focus-visible){outline:2px solid var(--rim);outline-offset:-2px}
 .step{display:flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
 .step button{width:44px;height:44px;border:0;background:none;font-size:1.3rem}.step button:hover{background:var(--ground)}
 .step input{width:46px;border:0;text-align:center;background:none;font-weight:600;appearance:textfield;-moz-appearance:textfield}
@@ -86,18 +92,27 @@ dialog::backdrop{background:#1f3029a6}
 .found{padding:18px 0;border-top:1px solid var(--line);margin-top:18px}.found+.found{margin-top:0}.found .pair{padding-top:3px}
 .found .second{margin-top:12px}.due{color:var(--rim);font-weight:600}
 
-#news{position:fixed;left:24px;bottom:24px;z-index:5;width:330px;max-width:calc(100vw - 36px);display:flex;gap:12px;padding:14px 8px 14px 16px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #1f302926;overflow-wrap:anywhere;visibility:hidden;opacity:0;transform:translateY(12px);transition:opacity .25s,transform .25s,visibility .25s}
+#news{position:fixed;left:324px;bottom:24px;z-index:5;width:330px;max-width:calc(100vw - 36px);display:flex;gap:12px;padding:14px 8px 14px 16px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #1f302926;overflow-wrap:anywhere;visibility:hidden;opacity:0;transform:translateY(12px);transition:opacity .25s,transform .25s,visibility .25s}
+.chat-off #news{left:16px;bottom:76px}
 #news.on{visibility:visible;opacity:1;transform:none}
 #news div{flex:1}#news b{font-weight:600}#news small{display:block;color:var(--soft)}
 #news button{border:0;background:none;color:var(--soft);font-size:1.25rem;line-height:1;width:32px;height:32px}
 @media(prefers-reduced-motion:reduce){#news{transition:none}html{scroll-behavior:auto}}
+@media(max-width:1239px){
+ .chat{top:auto;height:min(340px,42dvh)}
+ #news,.chat-off #news{left:12px;top:12px;bottom:auto;transform:translateY(-12px)}#news.on,.chat-off #news.on{transform:none}
+ /* chừa chỗ cuối trang để bong bóng không che mất nội dung */
+ body{padding-bottom:72px}html:not(.chat-off) body{padding-bottom:calc(min(340px,42dvh) + 72px)}
+}
 @media(max-width:900px){
  main{grid-template-columns:minmax(0,520px);justify-content:center;gap:0;padding:16px 18px 40px}
  nav{padding:12px 18px 0;gap:0 18px}.shop{width:100%}nav{justify-content:flex-start}
  #left{display:contents}#sheet{order:1;margin-top:20px;padding:22px 18px}#about{order:2;margin-top:32px}
  #photo{margin-top:16px;aspect-ratio:16/10;object-fit:cover}
  .comments{grid-template-columns:minmax(0,520px);justify-content:center;gap:36px;padding:36px 18px 48px}
- .band{gap:8px;padding-right:12px}.band-btn{padding:6px 10px}
- #news{left:12px;right:12px;bottom:12px;width:auto;max-width:none}
+ .chat{width:min(290px,78vw);height:min(230px,30dvh)}.chat p{left:20px;max-width:calc(100% - 28px);pointer-events:none}
+ html{scroll-padding-bottom:72px}
+ html:not(.chat-off) body{padding-bottom:calc(min(230px,30dvh) + 72px)}
+ #news,.chat-off #news{right:12px;width:auto;max-width:none}
  .item{gap:10px}.step input{width:36px}
 }

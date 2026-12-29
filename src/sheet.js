@@ -1,4 +1,6 @@
 // Đẩy đơn sang Google Sheet qua Apps Script. Đơn nào lỗi vẫn nằm chờ (synced_rev < rev) và được gửi lại.
+import { kgOf } from "../public/units.js";
+
 const STATUS = { new: "Mới", confirmed: "Đã xác nhận", delivered: "Đã nhận hàng", cancelled: "Đã huỷ" };
 export const SHEET_URL = /^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
 
@@ -31,7 +33,7 @@ export async function sync(db) {
       return {
         code: o.code, at: o.created_at, name: o.name, phone: o.phone, note: o.note,
         items: own.map(i => `${i.name} × ${i.qty} ${i.unit}`).join("\n"),
-        qty: own.reduce((s, i) => s + i.qty, 0),
+        qty: kgOf(own) ?? own.reduce((s, i) => s + i.qty, 0), // kg; đơn cũ theo gói thì là số gói
         total: own.some(i => i.price === null) ? null : own.reduce((s, i) => s + i.price * i.qty, 0),
         pay: o.pay === "qr" ? "Chuyển khoản QR" : "Thanh toán sau",
         paid: o.paid ? "Đã thanh toán" : "Chưa thanh toán", status: STATUS[o.status],
