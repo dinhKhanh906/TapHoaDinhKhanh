@@ -14,7 +14,7 @@ main,nav,footer,.comments{width:100%;max-width:1120px;margin-inline:auto;padding
 /* Bình luận dạng bong bóng, trôi từ dưới lên, không có nền. Màn rộng: cột riêng bên trái.
    Màn hẹp hơn 1240px: nổi ở góc trái dưới, bấm xuyên qua được để không cản form. */
 .chat{position:fixed;left:0;top:0;bottom:64px;z-index:4;width:300px;overflow:hidden;pointer-events:none;mask-image:linear-gradient(transparent,#000 25%,#000 calc(100% - 24px),transparent)}
-.chat p{position:absolute;left:24px;top:0;width:fit-content;max-width:calc(100% - 40px);padding:9px 14px 10px;background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 0;box-shadow:0 3px 12px #1f30291f;font-size:.94rem;line-height:1.42;overflow-wrap:anywhere;will-change:transform;pointer-events:auto}
+.chat p{position:absolute;left:24px;top:0;width:fit-content;max-width:calc(100% - 40px);padding:9px 14px 10px;background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 0;box-shadow:0 3px 12px #1f30291f;font-size:.94rem;line-height:1.42;overflow-wrap:anywhere;white-space:pre-line;will-change:transform;pointer-events:auto}
 /* đuôi bong bóng */
 .chat p::before{content:"";position:absolute;left:-10px;bottom:-1px;width:10px;height:12px;background:#fff;clip-path:polygon(100% 0,100% 100%,0 100%)}
 .chat b{display:block;color:var(--rim);font-weight:600;font-size:.86rem}
@@ -22,6 +22,12 @@ main,nav,footer,.comments{width:100%;max-width:1120px;margin-inline:auto;padding
 .chat-toggle:hover{background:var(--ground)}
 .chat-off .chat{display:none}
 @media(min-width:1240px){html:not(.chat-off) body{padding-left:300px}}
+
+/* Nút Zalo và gọi điện, nổi góc phải dưới, ngang hàng nút ẩn bình luận */
+.reach{position:fixed;right:16px;bottom:14px;z-index:4;display:flex;gap:8px}
+.reach a{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 16px 0 13px;border-radius:22px;color:#fff;font-weight:600;text-decoration:none;box-shadow:0 3px 12px #1f302940}
+.zalo{background:#0062f0}.zalo:hover{background:#0052c9}
+.call{background:#2f6b3c}.call:hover{background:#25562f}
 
 nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 24px;padding-top:18px}
 nav a,nav button{background:none;border:0;padding:8px 0;font-weight:500;text-decoration:none;color:inherit}
@@ -81,9 +87,13 @@ fieldset{border:0;margin:0;padding:0;min-width:0}legend{font-weight:500;padding:
 
 .comments{display:grid;grid-template-columns:340px minmax(0,1fr);gap:64px;align-items:start;padding-block:48px 64px;border-top:1px solid var(--line);scroll-margin-top:12px}
 .comments h2{font-size:1.9rem;line-height:1.15;margin-bottom:22px;text-wrap:balance}
-#cmCount{margin-top:-10px}.ok{color:#2f6b3c;font-weight:500}
+.emo{margin-top:-8px}.emo .pair{align-items:center}
+#emoBtn{padding:6px 10px;border:1px solid var(--edge);border-radius:8px;background:#fff;font-size:.9rem;font-weight:500}#emoBtn:hover,#emoBtn[aria-expanded=true]{background:var(--ground)}
+#emoList{position:relative;z-index:5;display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));margin-top:8px;padding:6px;border:1px solid var(--line);border-radius:8px;background:#fff}
+#emoList button{height:40px;padding:0;border:0;border-radius:6px;background:none;font-size:1.35rem;line-height:1}#emoList button:hover{background:var(--ground)}
+.ok{color:#2f6b3c;font-weight:500}
 .cm{padding:16px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.cm:first-child{padding-top:0}
-.cm small{color:var(--soft);margin-left:10px}.cm p{margin-top:2px}
+.cm small{color:var(--soft);margin-left:10px}.cm p{margin-top:2px;white-space:pre-line}
 #cmMore{margin-top:18px;width:auto;padding-inline:22px}
 footer{padding-bottom:32px}
 

@@ -48,6 +48,8 @@ async function load() {
     $("shop").textContent = shop.shop_name;
     if (shop.shop_name) document.title += " | " + shop.shop_name;
     $("contact").textContent = shop.contact ? "Liên hệ: " + shop.contact : "";
+    if (shop.zalo_phone) { $("zaloBtn").href = "https://zalo.me/" + shop.zalo_phone; $("zaloBtn").hidden = false; }
+    if (shop.call_phone) { $("callBtn").href = "tel:" + shop.call_phone; $("callBtn").hidden = false; }
     $("pickup").textContent = shop.pickup;
     $("closed").hidden = open;
     qrOn = shop.qr;
@@ -153,18 +155,29 @@ async function loadComments() {
 }
 const cm = $("cmForm");
 cm.elements.text.oninput = () => { $("cmCount").textContent = `Còn ${200 - cm.elements.text.value.length} ký tự`; };
+// Bảng emoji: chèn vào đúng vị trí con trỏ trong ô bình luận.
+const EMOJI = [["🍵", "Chén trà"], ["🌿", "Lá chè"], ["🍃", "Lá bay"], ["😊", "Mỉm cười"], ["😄", "Cười tươi"], ["😂", "Cười ra nước mắt"], ["😍", "Mê tít"], ["🥰", "Yêu thích"], ["😋", "Ngon"], ["😌", "Thư thái"], ["🤔", "Suy nghĩ"], ["😢", "Buồn"], ["👍", "Thích"], ["👏", "Vỗ tay"], ["🙏", "Cảm ơn"], ["💪", "Khoẻ"], ["🤝", "Bắt tay"], ["❤️", "Trái tim"], ["💚", "Tim xanh"], ["🌹", "Hoa hồng"], ["🎁", "Quà"], ["🎉", "Chúc mừng"], ["🔥", "Tuyệt đỉnh"], ["⭐", "Ngôi sao"]];
+$("emoList").innerHTML = EMOJI.map(([e, name]) => `<button type="button" data-e="${e}" aria-label="${name}" title="${name}">${e}</button>`).join("");
+$("emoBtn").onclick = () => $("emoBtn").setAttribute("aria-expanded", !($("emoList").hidden = !$("emoList").hidden));
+$("emoList").onpointerdown = e => e.preventDefault(); // giữ con trỏ trong ô, không làm bàn phím điện thoại bật tắt
+$("emoList").onclick = e => {
+  const icon = e.target.closest("button")?.dataset.e, t = cm.elements.text;
+  if (!icon || t.value.length - (t.selectionEnd - t.selectionStart) + icon.length > t.maxLength) return;
+  t.setRangeText(icon, t.selectionStart, t.selectionEnd, "end");
+  t.oninput();
+};
 cm.onsubmit = async e => {
   e.preventDefault();
-  const f = cm.elements, b = cm.querySelector("button");
+  const f = cm.elements, b = cm.querySelector("button.second");
   $("cmErr").textContent = $("cmOk").textContent = "";
   if (!f.name.value.trim()) { $("cmErr").textContent = "Nhập tên của bạn."; return f.name.focus(); }
   if (f.text.value.trim().length < 2) { $("cmErr").textContent = "Viết vài chữ về chè nhé."; return f.text.focus(); }
   b.disabled = true;
   try {
-    const c = await call("/api/comments", { method: "POST", body: { name: f.name.value, text: f.text.value, website: f.website.value } });
+    await call("/api/comments", { method: "POST", body: { name: f.name.value, text: f.text.value, website: f.website.value } });
     f.text.value = ""; f.text.oninput();
-    $("cmOk").textContent = c.visible ? "Đã đăng bình luận của bạn." : "Đã gửi. Bình luận sẽ hiện sau khi cửa hàng duyệt.";
-    if (c.visible) loadComments();
+    $("cmOk").textContent = "Đã đăng bình luận của bạn.";
+    loadComments();
   } catch (x) { $("cmErr").textContent = x.message; }
   b.disabled = false;
 };

@@ -56,7 +56,10 @@
     <form id="cmForm" class="stack" novalidate>
       <label class="field">Tên của bạn<input name="name" autocomplete="nickname" maxlength="40"></label>
       <label class="field">Bình luận<textarea name="text" rows="3" maxlength="200" aria-describedby="cmCount"></textarea></label>
-      <p class="quiet" id="cmCount">Còn 200 ký tự</p>
+      <div class="emo">
+        <div class="pair"><p class="quiet" id="cmCount">Còn 200 ký tự</p><button type="button" id="emoBtn" aria-expanded="false" aria-controls="emoList"><span aria-hidden="true">😊</span> Thêm emoji</button></div>
+        <div id="emoList" role="group" aria-label="Chọn emoji" hidden></div>
+      </div>
       <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
       <p class="err" id="cmErr" role="alert"></p>
       <button class="second">Gửi bình luận</button>
@@ -74,6 +77,10 @@
   </form>
   <div id="findOut" aria-live="polite"></div>
 </dialog>
+<div class="reach">
+  <a id="zaloBtn" class="zalo" target="_blank" rel="noopener" aria-label="Nhắn Zalo cho cửa hàng" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.8 2 11.5c0 2.6 1.4 4.9 3.6 6.5L5 21.5l4-1.9c1 .3 2 .4 3 .4 5.5 0 10-3.8 10-8.5S17.5 3 12 3z"/></svg>Zalo</a>
+  <a id="callBtn" class="call" aria-label="Gọi điện cho cửa hàng" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>Gọi</a>
+</div>
 <div id="news" role="status"><div id="newsText"></div><button type="button" id="newsClose" aria-label="Đóng thông báo">×</button></div>
 <script type="module" src="/app.js"></script>
 </body>

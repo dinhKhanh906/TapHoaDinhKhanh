@@ -77,9 +77,9 @@ async function start() {
 // ---------- Khung ----------
 const TABS = { orders: ["Đơn hàng", orders], products: ["Loại chè", products], comments: ["Bình luận", comments], about: ["Giới thiệu", about], settings: ["Cài đặt", settings] };
 function shell() {
-  const waiting = data.comments.filter(c => !c.visible).length;
+  const unseen = data.comments.filter(c => !c.checked).length;
   app.innerHTML = `<div class="top"><div><h1>${esc(data.shop.shop_name || "Cửa hàng chè")}</h1>${Object.entries(TABS).map(([k, [name]]) =>
-    `<button data-t="${k}" ${k === tab ? 'aria-current="page"' : ""}>${name}${k === "comments" && waiting ? ` (${waiting})` : ""}</button>`).join("")}<button id="out">Đăng xuất</button></div></div><main id="m"></main>`;
+    `<button data-t="${k}" ${k === tab ? 'aria-current="page"' : ""}>${name}${k === "comments" && unseen ? ` (${unseen})` : ""}</button>`).join("")}<button id="out">Đăng xuất</button></div></div><main id="m"></main>`;
   app.querySelectorAll("[data-t]").forEach(b => (b.onclick = () => { tab = b.dataset.t; shell(); }));
   $("out").onclick = async () => { try { await api("/logout", "POST"); data = null; start(); } catch (x) { toast(x.message, true); } };
   TABS[tab][1]();
@@ -229,14 +229,17 @@ function products() {
 
 // ---------- Bình luận ----------
 function comments() {
-  const row = c => `<div class="cm" data-id="${c.id}"><div><b>${esc(c.name)}</b><small>${when(c.created_at)}</small><p>${esc(c.text)}</p></div><button data-v="${c.visible ? 0 : 1}" class="${c.visible ? "" : "pri"}">${c.visible ? "Ẩn" : "Cho hiện"}</button><button class="del">Xoá</button></div>`;
-  const waiting = data.comments.filter(c => !c.visible), live = data.comments.filter(c => c.visible);
-  $("m").innerHTML = `<div class="panel mid"><h2>Chờ duyệt hoặc đang ẩn</h2>${waiting.map(row).join("") || '<p class="quiet">Không có bình luận nào đang chờ.</p>'}</div>
-    <div class="panel mid"><h2>Đang hiện trên trang</h2>${live.map(row).join("") || '<p class="quiet">Chưa có bình luận nào đang hiện.</p>'}</div>`;
+  const row = c => `<div class="cm" data-id="${c.id}"><div><b>${esc(c.name)}</b><small>${when(c.created_at)}${!c.checked && !c.visible ? " · Đang ẩn" : ""}</small><p>${esc(c.text)}</p></div>${c.checked ? "" : `<button data-v="${c.visible}" data-ok class="pri">Đã xem</button>`}<button data-v="${c.visible ? 0 : 1}">${c.visible ? "Ẩn" : "Cho hiện"}</button><button class="del">Xoá</button></div>`;
+  const fresh = data.comments.filter(c => !c.checked), live = data.comments.filter(c => c.checked && c.visible), hidden = data.comments.filter(c => c.checked && !c.visible);
+  $("m").innerHTML = `<div class="panel mid"><h2>Bình luận mới${fresh.length ? ` (${fresh.length})` : ""}</h2><p class="quiet">Bình luận hiện ngay trên trang khách. Xem qua rồi bấm Đã xem, hoặc ẩn, xoá nếu không phù hợp.</p>
+      ${fresh.length > 1 ? '<div class="bar" style="margin:12px 0"><button id="seenAll">Đánh dấu đã xem hết</button></div>' : ""}${fresh.map(row).join("") || '<p class="quiet" style="margin-top:12px">Không có bình luận mới.</p>'}</div>
+    <div class="panel mid"><h2>Đang hiện trên trang</h2>${live.map(row).join("") || '<p class="quiet">Chưa có bình luận nào ở đây.</p>'}</div>
+    ${hidden.length ? `<div class="panel mid"><h2>Đang ẩn</h2>${hidden.map(row).join("")}</div>` : ""}`;
   $("m").onclick = async e => {
-    const id = e.target.closest(".cm")?.dataset.id;
+    if (e.target.id === "seenAll") return act(() => api("/comments", "PUT", { last: fresh[0].id }), "Đã đánh dấu xem hết");
+    const id = e.target.closest(".cm")?.dataset.id, { v, ok } = e.target.dataset;
     if (!id) return;
-    if (e.target.dataset.v) act(() => api("/comments/" + id, "PUT", { visible: e.target.dataset.v === "1" }), e.target.dataset.v === "1" ? "Bình luận đã hiện trên trang" : "Đã ẩn bình luận");
+    if (v) act(() => api("/comments/" + id, "PUT", { visible: v === "1" }), ok !== undefined ? "Đã xem bình luận" : v === "1" ? "Bình luận đã hiện trên trang" : "Đã ẩn bình luận");
     else if (e.target.matches(".del") && (await ask("Xoá vĩnh viễn bình luận này?"))) act(() => api("/comments/" + id, "DELETE"), "Đã xoá bình luận");
   };
 }
@@ -261,13 +264,14 @@ async function settings() {
   $("m").innerHTML = `<div class="panel narrow"><h2>Trang đặt hàng</h2><form id="s" class="stack">
       <label>Tên cửa hàng<input name="shop_name" value="${esc(s.shop_name)}" maxlength="60"></label>
       <label>Liên hệ (hiện ở cuối trang)<input name="contact" value="${esc(s.contact)}" maxlength="100" placeholder="Số điện thoại hoặc Zalo"></label>
+      <label>Số cho nút Gọi điện (để trống thì ẩn nút)<input name="call_phone" type="tel" value="${esc(s.call_phone)}" maxlength="20" placeholder="0912 345 678"></label>
+      <label>Số cho nút Zalo (để trống thì ẩn nút)<input name="zalo_phone" type="tel" value="${esc(s.zalo_phone)}" maxlength="20" placeholder="0912 345 678"></label>
       <label>Cách nhận hàng<input name="pickup" value="${esc(s.pickup)}" maxlength="100"></label>
       <label>Link giới thiệu trên menu (không bắt buộc)<input name="about_url" type="url" value="${esc(s.about_url)}" maxlength="200" placeholder="https://"></label>
       <label>Ngân hàng nhận chuyển khoản<select name="bank_bin"><option value="">Chưa nhận chuyển khoản</option>${options(data.banks, s.bank_bin)}</select></label>
       <label>Số tài khoản<input name="bank_account" value="${esc(s.bank_account)}" maxlength="30" autocomplete="off"></label>
       <label>Tên chủ tài khoản<input name="bank_holder" value="${esc(s.bank_holder)}" maxlength="60" autocomplete="off"></label>
       <label><input type="checkbox" name="open" ${s.open === "1" ? "checked" : ""}>Đang nhận đơn</label>
-      <label><input type="checkbox" name="moderate" ${s.moderate === "1" ? "checked" : ""}>Duyệt bình luận trước khi hiện</label>
       <div><button class="pri">Lưu cài đặt</button></div></form></div>
     <div class="panel narrow"><h2>Chuyển đơn về Google Sheet</h2>
       <p class="${s.sheet_error ? "err" : s.sheet_url ? "good" : "quiet"}" style="margin-bottom:14px">${s.sheet_error ? "Lỗi lần gửi gần nhất: " + esc(s.sheet_error) : s.sheet_url ? "Đang bật." : "Chưa nối. Làm một lần theo các bước dưới đây."}${s.sheet_url && behind ? ` Còn ${behind} đơn chờ gửi.` : ""}</p>
@@ -282,8 +286,8 @@ async function settings() {
       <label>Mật khẩu mới (từ 10 ký tự)<input name="b" type="password" minlength="10" autocomplete="new-password" required></label><div><button class="pri">Đổi mật khẩu</button></div></form></div>`;
   $("s").onsubmit = e => {
     e.preventDefault();
-    const f = e.target.elements, b = { open: f.open.checked, moderate: f.moderate.checked };
-    for (const k of ["shop_name", "contact", "pickup", "about_url", "bank_bin", "bank_account", "bank_holder"]) b[k] = f[k].value;
+    const f = e.target.elements, b = { open: f.open.checked };
+    for (const k of ["shop_name", "contact", "call_phone", "zalo_phone", "pickup", "about_url", "bank_bin", "bank_account", "bank_holder"]) b[k] = f[k].value;
     act(() => api("/shop", "PUT", b), "Đã lưu cài đặt");
   };
   $("g").onsubmit = e => { e.preventDefault(); const url = e.target.elements.url.value.trim(); toast("Đang thử kết nối…"); act(() => api("/sheet", "PUT", { url }), url ? "Đã nối Google Sheet" : "Đã ngắt Google Sheet"); };

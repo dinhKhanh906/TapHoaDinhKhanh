@@ -43,7 +43,7 @@ td small{display:block;color:var(--soft)}td select{min-width:150px}
 .prod .old{grid-column:1/-1;margin:0;color:#b3302b}
 .prod .ck{padding-bottom:9px;white-space:nowrap}
 .cm{display:flex;gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
-.cm div{flex:1;min-width:0;overflow-wrap:anywhere}.cm small{color:var(--soft);margin-left:8px}
+.cm div{flex:1;min-width:0;overflow-wrap:anywhere}.cm small{color:var(--soft);margin-left:8px}.cm p{white-space:pre-line}
 .quiet{color:var(--soft)}.err{color:var(--red);font-weight:500}.err:empty{display:none}.good{color:var(--pri);font-weight:500}
 ol{margin:0;padding-left:22px}li+li{margin-top:8px}
 #code{font:13px/1.5 Consolas,monospace;height:150px;margin:8px 0}

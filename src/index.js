@@ -14,6 +14,8 @@ const json = (data, status = 200, headers = {}) =>
 
 const str = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, max) : "");
 const line = (v, max) => str(v, max).replace(/\s+/g, " ");
+// Giữ xuống dòng, gộp khoảng trắng thừa và chỉ cho tối đa một dòng trống liền nhau.
+const lines = (v, max) => str(v, max).replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n");
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
 const sha = async text => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 const random = n => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -83,8 +85,8 @@ async function getShop({ db }) {
     settings(db),
     db.prepare(`SELECT id, name, description, ${KG_PRICE} FROM products WHERE active=1 ORDER BY sort, id`).all(),
   ]);
-  const { shop_name, contact, about_url, pickup, about } = s;
-  return json({ shop: { shop_name, contact, about_url, pickup, about, open: s.open === "1", qr: hasBank(s) }, products: products.results });
+  const { shop_name, contact, call_phone, zalo_phone, about_url, pickup, about } = s;
+  return json({ shop: { shop_name, contact, call_phone, zalo_phone, about_url, pickup, about, open: s.open === "1", qr: hasBank(s) }, products: products.results });
 }
 
 const receipt = (o, items) => ({ code: o.code, name: o.name, phone: o.phone, pay: o.pay, total: totalOf(items) });
@@ -194,14 +196,13 @@ async function getComments({ db }) {
 async function postComment({ db, req }) {
   const b = await body(req);
   if (b.website) throw new Fail(400, "Yêu cầu không hợp lệ.");
-  const name = line(b.name, 40), text = line(b.text, 200);
+  const name = line(b.name, 40), text = lines(b.text, 200);
   if (!name) throw new Fail(400, "Nhập tên của bạn.");
   if (text.length < 2) throw new Fail(400, "Viết vài chữ về chè nhé.");
   await limit(db, req, "comment", 20, 10);
-  const visible = (await settings(db)).moderate === "1" ? 0 : 1;
   const at = Date.now();
-  const r = await db.prepare("INSERT INTO comments (name, text, visible, created_at) VALUES (?,?,?,?)").bind(name, text, visible, at).run();
-  return json({ id: r.meta.last_row_id, name, text, at, visible: !!visible }, 201);
+  const r = await db.prepare("INSERT INTO comments (name, text, visible, created_at) VALUES (?,?,1,?)").bind(name, text, at).run();
+  return json({ id: r.meta.last_row_id, name, text, at }, 201);
 }
 
 // ---------- Quản lý ----------
@@ -340,7 +341,14 @@ const deleteProduct = async ({ db, id }) => changed(await db.prepare("DELETE FRO
 
 async function putComment({ db, req, id }) {
   const { visible } = await body(req);
-  return changed(await db.prepare("UPDATE comments SET visible=? WHERE id=?").bind(visible ? 1 : 0, id).run());
+  return changed(await db.prepare("UPDATE comments SET visible=?, checked=1 WHERE id=?").bind(visible ? 1 : 0, id).run());
+}
+// Chỉ đánh dấu tới bình luận admin đang thấy, để cái vừa gửi thêm không bị bỏ sót.
+async function putCommentsChecked({ db, req }) {
+  const { last } = await body(req);
+  if (!Number.isInteger(last)) throw new Fail(400, "Yêu cầu không hợp lệ.");
+  await db.prepare("UPDATE comments SET checked=1 WHERE checked=0 AND id<=?").bind(last).run();
+  return json({ ok: true });
 }
 const deleteComment = async ({ db, id }) => changed(await db.prepare("DELETE FROM comments WHERE id=?").bind(id).run());
 
@@ -371,10 +379,12 @@ async function putShop({ db, req }) {
   if (bank_bin && !BANKS[bank_bin]) throw new Fail(400, "Ngân hàng không hợp lệ.");
   if (!!bank_bin !== !!bank_account) throw new Fail(400, "Chọn ngân hàng và nhập số tài khoản, hoặc để trống cả hai.");
   if (bank_account && !/^[0-9A-Za-z]{4,19}$/.test(bank_account)) throw new Fail(400, "Số tài khoản không hợp lệ.");
+  const call_phone = b.call_phone ? phoneOf(b.call_phone) : "", zalo_phone = b.zalo_phone ? phoneOf(b.zalo_phone) : "";
   await save(db, {
+    call_phone, zalo_phone,
     shop_name: line(b.shop_name, 60), contact: line(b.contact, 100), pickup: line(b.pickup, 100) || "Nhận tại công ty",
     about_url, bank_bin, bank_account, bank_holder: line(b.bank_holder, 60),
-    open: b.open ? "1" : "0", moderate: b.moderate ? "1" : "0",
+    open: b.open ? "1" : "0",
   });
   return json({ ok: true });
 }
@@ -406,7 +416,7 @@ const ADMIN = {
   "PUT /sheet": putSheet, "POST /sync": postSync,
   "PUT /orders/:id": putOrder, "DELETE /orders/:id": deleteOrder,
   "POST /products": postProduct, "PUT /products": putProductOrder, "PUT /products/:id": putProduct, "DELETE /products/:id": deleteProduct,
-  "PUT /comments/:id": putComment, "DELETE /comments/:id": deleteComment,
+  "PUT /comments": putCommentsChecked, "PUT /comments/:id": putComment, "DELETE /comments/:id": deleteComment,
 };
 
 export default {
