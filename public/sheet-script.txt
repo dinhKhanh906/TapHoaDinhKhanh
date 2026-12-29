@@ -1,0 +1,40 @@
+/** @OnlyCurrentDoc */
+// Nhận đơn hàng từ trang bán chè và ghi vào tab "Đơn hàng web".
+const TOKEN = '__TOKEN__';
+const TAB = 'Đơn hàng web';
+const HEAD = ['Mã đơn', 'Thời gian', 'Họ tên', 'Số điện thoại', 'Chè đặt', 'Tổng số lượng', 'Tổng tiền (đ)', 'Khách chọn', 'Thanh toán', 'Trạng thái', 'Ghi chú'];
+
+function doPost(e) {
+  const reply = data => ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+  const lock = LockService.getScriptLock();
+  try {
+    const data = JSON.parse(e.postData.contents);
+    if (data.token !== TOKEN) return reply({ ok: false, error: 'Mã bí mật không khớp' });
+    lock.waitLock(20000);
+    const book = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = book.getSheetByName(TAB);
+    if (!sheet) {
+      const first = book.getSheets()[0]; // tab đầu còn trống thì dùng luôn, có dữ liệu thì tạo tab mới
+      sheet = first.getLastRow() === 0 ? first.setName(TAB) : book.insertSheet(TAB);
+      sheet.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold').setBackground('#dfe8d2');
+      sheet.setFrozenRows(1);
+      sheet.getRange('B2:B').setNumberFormat('dd/mm/yyyy hh:mm');
+      sheet.getRange('G2:G').setNumberFormat('#,##0');
+    }
+    const last = sheet.getLastRow();
+    const codes = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0])) : [];
+    const text = v => (v ? "'" + v : ''); // dấu nháy giữ số 0 đầu và chặn công thức lạ
+    data.orders.forEach(o => {
+      const row = [text(o.code), new Date(o.at), text(o.name), text(o.phone), text(o.items), o.qty,
+        o.total === null ? 'Báo giá sau' : o.total, text(o.pay), text(o.paid), text(o.status), text(o.note)];
+      let i = codes.indexOf(o.code);
+      if (i < 0) i = codes.push(o.code) - 1;
+      sheet.getRange(i + 2, 1, 1, row.length).setValues([row]);
+    });
+    return reply({ ok: true });
+  } catch (err) {
+    return reply({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}

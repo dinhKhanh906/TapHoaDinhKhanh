@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đặt mua chè khô</title>
+<meta name="description" content="Đặt mua chè xanh khô trực tuyến">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231f3029'/><path fill='%23e0cf3a' d='M3 12C3 6 7 3 13 3c0 6-3 10-8 9l3-4-4 4z'/></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700&family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Dancing+Script:wght@400;700&family=Lora:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<section class="band" id="band" aria-label="Bình luận của khách">
+  <div class="lanes" id="lanes" aria-hidden="true"><div class="lane"></div><div class="lane"></div></div>
+  <p class="band-empty" id="bandEmpty" hidden>Chưa có bình luận nào. Bạn uống rồi thì kể vài dòng nhé.</p>
+  <button type="button" class="band-btn" id="bandToggle" hidden>Dừng</button>
+</section>
+<nav aria-label="Trang">
+  <span class="shop" id="shop"></span>
+  <button type="button" id="openFind">Kiểm tra đơn</button>
+  <a href="#comments">Bình luận</a>
+  <a id="aboutLink" target="_blank" rel="noopener" hidden>Giới thiệu</a>
+  <a href="/admin">Admin</a>
+</nav>
+<form id="form" novalidate>
+<main>
+  <div id="left">
+    <h1>Đặt mua <span>chè khô</span></h1>
+    <p class="closed" id="closed" hidden>Hiện cửa hàng tạm ngừng nhận đơn.</p>
+    <img id="photo" src="/che-kho.webp" width="800" height="600" alt="Chè khô cánh xoăn trên nia tre, bên cạnh là chén nước chè vàng xanh và lá chè đã pha">
+    <div id="about"></div>
+  </div>
+  <div class="sheet" id="sheet">
+    <div id="items"><p class="quiet">Đang tải các loại chè…</p></div>
+    <div class="stack">
+      <label class="field">Họ tên<input name="name" autocomplete="name" maxlength="80"></label>
+      <label class="field">Số điện thoại<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20"></label>
+      <label class="field">Ghi chú (không bắt buộc)<textarea name="note" rows="2" maxlength="500"></textarea></label>
+      <div class="pair"><span class="k">Cách nhận</span><span id="pickup"></span></div>
+      <fieldset><legend>Thanh toán</legend>
+        <label class="opt" id="qrOpt" hidden><input type="radio" name="pay" value="qr">Chuyển khoản bằng mã QR</label>
+        <label class="opt"><input type="radio" name="pay" value="later" checked>Thanh toán sau</label>
+      </fieldset>
+      <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+    </div>
+    <div class="pair total"><span class="k">Tổng tiền</span><b id="total"></b></div>
+    <p class="quiet" id="hint"></p>
+    <p class="err" id="err" role="alert"></p>
+    <button class="go" id="go" disabled>Đặt chè</button>
+    <p class="quiet pubnote">Tên bạn sẽ hiện trong thông báo đơn mới trên trang này, số điện thoại được che.</p>
+    <label class="hide"><input type="checkbox" name="hideName">Không hiện tên tôi</label>
+  </div>
+</main>
+</form>
+<section class="comments" id="comments" aria-labelledby="cmTitle">
+  <div>
+    <h2 id="cmTitle">Khách uống chè nói gì</h2>
+    <form id="cmForm" class="stack" novalidate>
+      <label class="field">Tên của bạn<input name="name" autocomplete="nickname" maxlength="40"></label>
+      <label class="field">Bình luận<textarea name="text" rows="3" maxlength="200" aria-describedby="cmCount"></textarea></label>
+      <p class="quiet" id="cmCount">Còn 200 ký tự</p>
+      <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="err" id="cmErr" role="alert"></p>
+      <button class="second">Gửi bình luận</button>
+      <p class="ok" id="cmOk" role="status"></p>
+    </form>
+  </div>
+  <div id="cmList"></div>
+</section>
+<footer class="quiet" id="contact"></footer>
+<dialog id="find" aria-labelledby="findTitle">
+  <div class="head"><h2 id="findTitle">Kiểm tra đơn</h2><button type="button" class="x" id="closeFind" aria-label="Đóng">×</button></div>
+  <form id="findForm" novalidate>
+    <label class="field">Số điện thoại đã đặt<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20"></label>
+    <p class="err" id="findErr" role="alert"></p><button class="go">Xem đơn</button>
+  </form>
+  <div id="findOut" aria-live="polite"></div>
+</dialog>
+<div id="news" role="status"><div id="newsText"></div><button type="button" id="newsClose" aria-label="Đóng thông báo">×</button></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
